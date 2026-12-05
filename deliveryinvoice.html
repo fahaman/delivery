@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>Delivery Note</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #e9ebee;
+    font-family: Calibri, "Segoe UI", Arial, sans-serif;
+    color: #111;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* ---------- toolbar (not printed) ---------- */
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center;
+    padding: 10px 12px; background: #1f2328; color: #fff; font-size: 14px;
+  }
+  .toolbar button {
+    border: 0; border-radius: 6px; padding: 8px 14px; font-size: 14px; cursor: pointer;
+    background: #3b82f6; color: #fff;
+  }
+  .toolbar button.alt { background: #4b5563; }
+  .toolbar button.danger { background: #b91c1c; }
+  .toolbar .hint { opacity: .8; font-size: 13px; width: 100%; text-align: center; }
+
+  /* ---------- paper (A4 with side margins) ---------- */
+  .stage { padding: 14px 8px 40px; display: flex; justify-content: center; }
+  .paper {
+    width: 794px;               /* A4 @ 96dpi */
+    min-height: 1000px;
+    background: #fff;
+    padding: 56px 52px;         /* <-- left/right margin inside the paper */
+    box-shadow: 0 2px 14px rgba(0,0,0,.25);
+  }
+
+  .note { border: 1.5px solid #000; font-size: 13px; }
+  .title { text-align: center; font-weight: 700; font-size: 18px; padding: 14px 0 10px; color: #1f3347; }
+
+  .head { display: flex; justify-content: space-between; align-items: flex-start; padding: 0 0 8px; }
+  .company { padding: 0 16px; line-height: 1.45; font-size: 14px; }
+  .company .name { font-size: 17px; }
+  .company .sm { font-size: 12.5px; }
+  .invbox { width: 280px; border: 1px solid #000; border-bottom: 0; margin-right: 16px; font-size: 13px; }
+  .invbox div { border-bottom: 1px solid #000; padding: 3px 10px; }
+
+  .two { display: flex; border-top: 1px solid #000; border-bottom: 1px solid #000; min-height: 72px; }
+  .two > div { padding: 5px 16px; }
+  .two > div:first-child { flex: 0 0 60%; border-right: 1px solid #000; }
+  .two .lbl { font-size: 13px; }
+
+  .bar { display: flex; background: #1f2328; color: #fff; font-weight: 700; font-size: 13px; }
+  .bar > div { padding: 3px 16px; }
+  .row3 { display: flex; min-height: 40px; border-bottom: 1px solid #000; }
+  .row3 > div { padding: 5px 16px; }
+
+  .c1 { flex: 0 0 60%; }
+  .c2 { flex: 0 0 25%; }
+  .c3 { flex: 1; }
+  
+  .bar .c1 { padding-left: 16px; }
+
+  .spacer { height: 10px; border-bottom: 1px solid #000; }
+
+  /* ---------- items table ---------- */
+  table.items { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.items th {
+    background: #1f2328; color: #fff; text-align: left; font-size: 13px; padding: 4px 12px;
+  }
+  table.items td {
+    border: 1px solid #444; padding: 0; height: 30px; vertical-align: middle;
+  }
+  table.items td.r { text-align: right; }
+  table.items td .ed { padding: 5px 12px; min-height: 28px; }
+  table.items th.r { text-align: right; }
+  
+
+  .sumrow { display: flex; border-bottom: 1px solid #777; font-size: 13px; }
+  .sumrow .l { flex: 1; padding: 4px 16px; }
+  .sumrow .v { flex: 0 0 14%; min-width: 90px; text-align: right; padding: 0; }
+  .sumrow .v.calc { padding: 4px 12px; }
+  .sumrow .v .ed { padding: 4px 12px; }
+  .sumrow.sub .v { background: #c9ccd1; }
+  .total { display: flex; background: #1f2328; color: #fff; font-weight: 700; font-size: 13px; }
+  .total .a { flex: 0 0 30%; padding: 5px 16px; }
+  .total .b { flex: 1; padding: 5px 8px; }
+  .total .v { flex: 0 0 14%; min-width: 90px; text-align: right; padding: 5px 12px; }
+  .foot { height: 26px; border-top: 0; }
+
+  /* ---------- editable behaviour ---------- */
+  .ed {
+    display: block; min-height: 1.35em; width: 100%;
+    cursor: pointer; touch-action: manipulation;
+    -webkit-user-select: none; user-select: none;
+    outline: none; white-space: pre-wrap; word-break: break-word;
+    -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+    -webkit-appearance: none; border-radius: 0;
+  }
+  .ed.inline { display: inline-block; width: auto; min-width: 60px; }
+  .ed:hover { background: rgba(59,130,246,.08); }
+  .ed.editing {
+    -webkit-user-select: text; user-select: text; cursor: text;
+    -webkit-user-modify: read-write;
+    background: #fff8c5 !important; color: #000;
+    box-shadow: 0 0 0 2px #3b82f6 inset;
+  }
+  .total .ed.editing, .bar .ed.editing { color: #000; }
+  .calc { cursor: default; }
+  .toolbar button { -webkit-appearance: none; touch-action: manipulation; }
+  .toolbar button.on { background: #16a34a; }
+  #btnDone {
+    display: none; position: fixed; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom));
+    z-index: 20; border: 0; border-radius: 24px; padding: 12px 22px; font-size: 16px;
+    background: #16a34a; color: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4);
+  }
+  @media print { #btnDone { display: none !important; } }
+
+  /* ---------- print ---------- */
+  @page { size: A4; margin: 12mm 14mm; }   /* side margins kept when printing / saving PDF */
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none !important; }
+    .stage { padding: 0; display: block; }
+    .paper { width: auto; min-height: 0; padding: 0; box-shadow: none; zoom: 1 !important; }
+    .ed:hover { background: none; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button id="btnMode" class="alt">Edit mode: OFF</button>
+  <button id="btnAdd">+ Add row</button>
+  <button id="btnDel" class="alt">− Remove last row</button>
+  <button id="btnPrint">Print / Save PDF</button>
+  <button id="btnReset" class="danger">Reset</button>
+  <div class="hint">Double-tap (or double-click) any text to edit it. Or turn on Edit mode to edit with a single tap. Tap Done or outside to finish. Amounts and totals calculate automatically.</div>
+</div>
+
+<button id="btnDone">Done</button>
+
+<div class="stage">
+  <div class="paper" id="paper">
+    <div class="note">
+
+      <div class="title"><span class="ed inline" data-k="title">(DELIVERY NOTE)</span></div>
+
+      <div class="head">
+        <div class="company">
+          <div class="name"><span class="ed inline" data-k="co1">TECH BAY</span></div>
+          <div class="name"><span class="ed inline" data-k="co2">ELECTRONICS</span></div>
+          <div class="sm"><span class="ed inline" data-k="addr1">GARGASH CENTER, DEIRA DUBAI</span></div>
+          <div class="sm"><span class="ed inline" data-k="addr2">UNITED ARAB EMIRATES</span></div>
+          <div class="sm">MOB: <span class="ed inline" data-k="mob">+971567852357</span></div>
+        </div>
+        <div class="invbox">
+          <div>Invoice Number: <span class="ed inline" data-k="invno">178318</span></div>
+          <div>Invoice Date: <span class="ed inline" data-k="invdate">25/11/2026</span></div>
+        </div>
+      </div>
+
+      <div class="two">
+        <div>
+          <div class="lbl">TO</div>
+          <span class="ed" data-k="to">MR.KHAN NABIL</span>
+        </div>
+        <div style="flex:1">
+          <div class="lbl">Ship To</div>
+          <span class="ed" data-k="shipto">MR.KHAN NABIL</span>
+        </div>
+      </div>
+      <div class="spacer"></div>
+
+      <div class="bar">
+        <div class="c1">CUSTOMER ID</div>
+        <div class="c2">PO NUMBER</div>
+        <div class="c3">SALES REP NAME</div>
+      </div>
+      <div class="row3">
+        <div class="c1"><span class="ed" data-k="custid">MR.KHAN NABIL</span></div>
+        <div class="c2"><span class="ed" data-k="po"></span></div>
+        <div class="c3"><span class="ed" data-k="rep"></span></div>
+      </div>
+
+      <div class="bar" style="margin-top:10px">
+        <div class="c1">CUSTOMER CONTACT</div>
+        <div class="c2">SHIPPING METHOD</div>
+        <div class="c3">PAYMENT TERMS</div>
+      </div>
+      <div class="row3">
+        <div class="c1"><span class="ed" data-k="contact"></span></div>
+        <div class="c2"><span class="ed" data-k="ship">AIR BORNE</span></div>
+        <div class="c3"><span class="ed" data-k="terms">PAID</span></div>
+      </div>
+      <div class="spacer"></div>
+
+      <table class="items">
+        <colgroup>
+          <col style="width:12%"><col style="width:12%"><col style="width:36%">
+          <col style="width:12%"><col style="width:14%"><col style="width:14%">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Quantity</th><th>Item</th><th>Description</th><th></th>
+            <th class="r">Unit Price</th><th class="r">Amount</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+
+      <div class="sumrow sub"><div class="l">Subtotal</div><div class="v calc" id="subtotal">0</div></div>
+      <div class="sumrow"><div class="l">Insurance coverage</div><div class="v"><span class="ed" data-k="ins" data-num="1" style="text-align:right">0</span></div></div>
+      <div class="sumrow"><div class="l">Freight</div><div class="v"><span class="ed" data-k="freight" data-num="1" style="text-align:right">0</span></div></div>
+      <div class="total">
+        <div class="a">TOTAL ORDER AMOUNT</div>
+        <div class="b calc" id="words"></div>
+        <div class="v calc" id="total">0</div>
+      </div>
+      <div class="foot"></div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var STORE = 'deliveryNoteV1';
+  var COLS = ['q', 'i', 'd', 'x', 'p'];           // qty, item, description, extra, unit price
+  var NUMCOLS = { q: 1, p: 1 };
+
+  var DEFAULT = {
+    fields: {
+      title: '(DELIVERY NOTE)', co1: 'TECH BAY', co2: 'ELECTRONICS',
+      addr1: 'GARGASH CENTER, DEIRA DUBAI', addr2: 'UNITED ARAB EMIRATES', mob: '+971567852357',
+      invno: '178318', invdate: '25/11/2026',
+      to: 'MR.KHAN NABIL', shipto: 'MR.KHAN NABIL', custid: 'MR.KHAN NABIL',
+      po: '', rep: '', contact: '', ship: 'AIR BORNE', terms: 'PAID',
+      ins: '0', freight: '0'
+    },
+    rows: [{ q: '15', i: '', d: 'IPHONE 18 PRO  256GB', x: '', p: '4100' }]
+  };
+  var MIN_ROWS = 10;
+
+  /* ---------- state ---------- */
+  var state = load() || clone(DEFAULT);
+  while (state.rows.length < MIN_ROWS) state.rows.push(blank());
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function blank() { return { q: '', i: '', d: '', x: '', p: '' }; }
+  function load() {
+    try { var s = localStorage.getItem(STORE); return s ? JSON.parse(s) : null; } catch (e) { return null; }
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
+
+  /* ---------- helpers ---------- */
+  function num(v) {
+    var n = parseFloat(String(v).replace(/,/g, '').trim());
+    return isNaN(n) ? 0 : n;
+  }
+  function fmt(n) {
+    n = Math.round(n * 100) / 100;
+    return Number.isInteger(n) ? String(n) : n.toFixed(2);
+  }
+
+  var ONES = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN',
+    'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN', 'SIXTEEN', 'SEVENTEEN', 'EIGHTEEN', 'NINETEEN'];
+  var TENS = ['', '', 'TWENTY', 'THIRTY', 'FORTY', 'FIFTY', 'SIXTY', 'SEVENTY', 'EIGHTY', 'NINETY'];
+  function below1000(n) {
+    var s = [];
+    if (n >= 100) { s.push(ONES[Math.floor(n / 100)], 'HUNDRED'); n %= 100; }
+    if (n >= 20) { s.push(TENS[Math.floor(n / 10)]); n %= 10; }
+    if (n > 0) s.push(ONES[n]);
+    return s.join(' ');
+  }
+  function words(n) {
+    if (n === 0) return 'ZERO';
+    var parts = [], units = [[1e9, 'BILLION'], [1e6, 'MILLION'], [1e3, 'THOUSAND']];
+    for (var k = 0; k < units.length; k++) {
+      if (n >= units[k][0]) {
+        parts.push(below1000(Math.floor(n / units[k][0])), units[k][1]);
+        n %= units[k][0];
+      }
+    }
+    if (n > 0) parts.push(below1000(n));
+    return parts.join(' ');
+  }
+  function amountWords(total) {
+    total = Math.round(total * 100) / 100;
+    var whole = Math.floor(total), fils = Math.round((total - whole) * 100);
+    var s = words(whole) + ' AED';
+    if (fils) s += ' AND ' + words(fils) + ' FILS';
+    return s + ' ONLY';
+  }
+
+  /* ---------- render ---------- */
+  var tbody = document.getElementById('rows');
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  function renderRows() {
+    var html = '';
+    state.rows.forEach(function (r, idx) {
+      html += '<tr>';
+      html += '<td class="r"><span class="ed" data-r="' + idx + '" data-c="q" data-num="1" style="text-align:right">' + esc(r.q) + '</span></td>';
+      html += '<td><span class="ed" data-r="' + idx + '" data-c="i">' + esc(r.i) + '</span></td>';
+      html += '<td><span class="ed" data-r="' + idx + '" data-c="d">' + esc(r.d) + '</span></td>';
+      html += '<td><span class="ed" data-r="' + idx + '" data-c="x">' + esc(r.x) + '</span></td>';
+      html += '<td class="r"><span class="ed" data-r="' + idx + '" data-c="p" data-num="1" style="text-align:right">' + esc(r.p) + '</span></td>';
+      html += '<td class="r"><span class="calc" data-amt="' + idx + '" style="display:block;padding:5px 12px"></span></td>';
+      html += '</tr>';
+    });
+    tbody.innerHTML = html;
+  }
+
+  function fillStatic() {
+    document.querySelectorAll('.ed[data-k]').forEach(function (el) {
+      var k = el.getAttribute('data-k');
+      if (state.fields[k] !== undefined) el.textContent = state.fields[k];
+    });
+  }
+
+  function recalc() {
+    var sub = 0;
+    state.rows.forEach(function (r, idx) {
+      var cell = tbody.querySelector('[data-amt="' + idx + '"]');
+      var has = String(r.q).trim() !== '' && String(r.p).trim() !== '';
+      var a = has ? num(r.q) * num(r.p) : 0;
+      if (cell) cell.textContent = has ? fmt(a) : '';
+      sub += a;
+    });
+    var total = sub + num(state.fields.ins) + num(state.fields.freight);
+    document.getElementById('subtotal').textContent = fmt(sub);
+    document.getElementById('total').textContent = fmt(total);
+    document.getElementById('words').textContent = amountWords(total);
+  }
+
+  /* ---------- editing (double-tap / double-click) ---------- */
+  var current = null;
+
+  function startEdit(el) {
+    if (current === el) return;
+    if (current) stopEdit(current);
+    current = el;
+    el.classList.add('editing');
+    el.contentEditable = 'true';
+    if (el.getAttribute('data-num')) el.setAttribute('inputmode', 'decimal');
+    el.focus();
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    if (!el.getAttribute('data-num')) range.collapse(false);   // caret at end for text, select-all for numbers
+    var sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    btnDone.style.display = 'block';
+  }
+
+  function stopEdit(el) {
+    if (!el) return;
+    el.contentEditable = 'false';
+    el.classList.remove('editing');
+    var text = el.innerText.replace(/ /g, ' ').replace(/\n+$/, '');
+    if (el.getAttribute('data-num')) {
+      text = text.replace(/,/g, '').trim();
+      if (text !== '' && isNaN(parseFloat(text))) text = '';
+      else if (text !== '') text = String(parseFloat(text));
+    }
+    el.textContent = text;
+    if (el.hasAttribute('data-k')) state.fields[el.getAttribute('data-k')] = text;
+    else state.rows[+el.getAttribute('data-r')][el.getAttribute('data-c')] = text;
+    if (current === el) { current = null; btnDone.style.display = 'none'; }
+    window.getSelection().removeAllRanges();
+    recalc(); save();
+  }
+
+  function edTarget(e) { return e.target.closest ? e.target.closest('.ed') : null; }
+
+  document.addEventListener('dblclick', function (e) {
+    var el = edTarget(e);
+    if (el) { e.preventDefault(); startEdit(el); }
+  });
+
+  // touch double-tap (touchend keeps iOS keyboard working: focus must happen inside a touch/click handler)
+  var lastTap = { t: 0, el: null, x: 0, y: 0 };
+  var editMode = false;
+  document.addEventListener('touchend', function (e) {
+    var el = edTarget(e);
+    if (!el || el === current || !e.changedTouches.length) return;
+    var t = e.changedTouches[0];
+    var now = Date.now();
+    var close = Math.abs(t.clientX - lastTap.x) < 30 && Math.abs(t.clientY - lastTap.y) < 30;
+    if (editMode || (lastTap.el === el && now - lastTap.t < 450 && close)) {
+      e.preventDefault();
+      startEdit(el);
+      lastTap.el = null;
+    } else {
+      lastTap = { t: now, el: el, x: t.clientX, y: t.clientY };
+    }
+  }, { passive: false });
+
+  // single click/tap in Edit mode (desktop + fallback)
+  document.addEventListener('click', function (e) {
+    var el = edTarget(e);
+    if (editMode && el) { startEdit(el); return; }
+    // iOS does not blur on tapping blank areas, so finish editing manually
+    if (current && !(el && el === current) && !(e.target.closest && e.target.closest('#btnDone'))) current.blur();
+  });
+
+  var btnDone = document.getElementById('btnDone');
+  btnDone.addEventListener('click', function () { if (current) current.blur(); });
+  btnDone.addEventListener('touchend', function (e) { e.preventDefault(); if (current) current.blur(); }, { passive: false });
+  var btnMode = document.getElementById('btnMode');
+  btnMode.onclick = function () {
+    editMode = !editMode;
+    btnMode.textContent = 'Edit mode: ' + (editMode ? 'ON' : 'OFF');
+    btnMode.className = editMode ? 'on' : 'alt';
+  };
+
+  document.addEventListener('focusout', function (e) {
+    var el = edTarget(e);
+    if (el && el === current) stopEdit(el);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (!current) return;
+    if (e.key === 'Enter' && !e.shiftKey) {
+      if (current.getAttribute('data-c') !== 'd' && current.getAttribute('data-k') !== 'to' &&
+          current.getAttribute('data-k') !== 'shipto') { e.preventDefault(); current.blur(); }
+      else { e.preventDefault(); current.blur(); }   // Shift+Enter = new line
+    }
+    if (e.key === 'Escape') { current.blur(); }
+  });
+
+  document.addEventListener('paste', function (e) {
+    if (!current) return;
+    e.preventDefault();
+    var t = (e.clipboardData || window.clipboardData).getData('text/plain').replace(/\r?\n/g, ' ');
+    document.execCommand('insertText', false, t);
+  });
+
+  /* ---------- toolbar ---------- */
+  document.getElementById('btnAdd').onclick = function () {
+    if (current) current.blur();
+    state.rows.push(blank()); renderRows(); recalc(); save();
+  };
+  document.getElementById('btnDel').onclick = function () {
+    if (current) current.blur();
+    if (state.rows.length > 1) { state.rows.pop(); renderRows(); recalc(); save(); }
+  };
+  document.getElementById('btnPrint').onclick = function () { if (current) current.blur(); window.print(); };
+  document.getElementById('btnReset').onclick = function () {
+    if (!confirm('Reset everything back to the original template?')) return;
+    state = clone(DEFAULT);
+    while (state.rows.length < MIN_ROWS) state.rows.push(blank());
+    fillStatic(); renderRows(); recalc(); save();
+  };
+
+  /* ---------- fit to phone screens ---------- */
+  var paper = document.getElementById('paper');
+  function fit() {
+    var s = Math.min(1, (window.innerWidth - 16) / 794);
+    paper.style.zoom = s;
+  }
+  window.addEventListener('resize', fit);
+  window.addEventListener('beforeprint', function () { paper.style.zoom = 1; });
+  window.addEventListener('afterprint', fit);
+  /* ---------- init ---------- */
+  fillStatic(); renderRows(); recalc(); fit();
+})();
+</script>
+</body>
+</html>
